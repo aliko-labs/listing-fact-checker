@@ -1,0 +1,9 @@
+{
+ "vfx": {"listing": "vfx/LISTING.md", "zip": "vfx/dist/vfx-texture-pack.zip"},
+ "parallax": {"listing": "parallax/LISTING.md", "zip": "parallax/dist/parallax-backgrounds-pack.zip"},
+ "psx": {"listing": "psx/LISTING.md", "zip": "psx/dist/retro-psx-texture-pack.zip"},
+ "ui": {"listing": "ui/LISTING.md", "zip": "ui/dist/game-ui-kit.zip"},
+ "sfx_scifi": {"listing": "sfx/store/sci-fi-interface-sfx-pack/LISTING.md", "zip": "sfx/dist/sci-fi-interface-sfx-pack.zip"},
+ "skybox_space": {"listing": "skybox/store/space-skybox-pack/LISTING.md", "zip": "skybox/dist/space-skybox-pack.zip"},
+ "psx_horror": {"listing": "psx_horror/LISTING.md", "zip": "psx_horror/dist/psx-horror-texture-pack.zip"}
+}
