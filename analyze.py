@@ -5,7 +5,22 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PRICE_IN, PRICE_OUT = 0.33, 0.71  # USD per million tokens, gpt-oss-120b on console.groq.com, 2026-12-26 (free tier: $0)
+# USD per million tokens, list prices seen 2026-12-26/27 (both providers also have a free tier)
+# (input, output, cached input)
+PRICES = {"gemini-3.1-flash-lite": (0.25, 1.50, 0.025), "openai/gpt-oss-120b": (0.33, 0.71, 0.33)}
+
+
+def cost_usd(run_dir):
+    """List price of one run, from its chat spans: cached input tokens are cheaper than new ones."""
+    run, spans = load(run_dir)
+    price_in, price_out, price_cached = PRICES.get(run["model"], (0, 0, 0))
+    total = 0.0
+    for a in (s["attributes"] for s in spans):
+        if a["sentry.op"] == "gen_ai.chat" and "gen_ai.usage.input_tokens" in a:
+            cached = a.get("gen_ai.usage.cache_read.input_tokens", 0)
+            total += (a["gen_ai.usage.input_tokens"] - cached) * price_in + cached * price_cached
+            total += a["gen_ai.usage.output_tokens"] * price_out
+    return total / 1e6
 
 
 def load(run_dir):
@@ -44,15 +59,15 @@ def main(argv):
                      a.get("error.type") or ("%s -> %d chars" % (a.get("gen_ai.tool.call.arguments", "")[:60],
                                                                  a.get("app.tool.result_chars", 0))
                                              if "gen_ai.tool.name" in a else ""))))
-        t = totals[run["version"]]
+        t = totals[run["version"], run["model"]]
         t["runs"] += 1
+        t["list_price_usd"] += cost_usd(d)
         t["completed"] += run["status"] == "ok"
         for k in ("claims", "model_calls", "model_errors", "tool_calls", "tool_errors", "input_tokens",
                   "output_tokens", "reasoning_tokens", "latency_s", "rate_limit_wait_s"):
             t[k] += run[k]
-    for version, t in totals.items():
-        cost = (t["input_tokens"] * PRICE_IN + t["output_tokens"] * PRICE_OUT) / 1e6
-        print(version, {k: round(v, 1) for k, v in t.items()}, "list_price_usd=%.4f" % cost)
+    for (version, model), t in totals.items():
+        print(version, model, {k: round(v, 4) for k, v in t.items()})
 
 
 if __name__ == "__main__":

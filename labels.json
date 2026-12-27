@@ -1,5 +1,5 @@
 {
- "_about": "Hand labels of agent verdicts against plain Python checks (ground_truth.py and ad-hoc counts). Indices are 0-based positions in run.json 'report'. Labelled by the AI coding assistant that built the agent, not by a second human.",
+ "_about": "Hand labels of agent verdicts against plain Python checks (ground_truth.py and ad-hoc counts). Indices are 0-based positions in run.json 'report'. Labelled by the AI coding assistant that built the agent, not by a second human. Runs named in score.py use gemini-3.1-flash-lite; the other entries are the first day's gpt-oss-120b runs.",
  "vfx-v2-c262c9": {"unsupported": [0, 8, 13, 18], "missed": [14]},
  "parallax-v2-508034": {"wrong": [3], "missed": [5, 6]},
  "psx-v2-c994db": {"unsupported": [2, 5], "missed": [7, 9]},
@@ -9,5 +9,10 @@
  "vfx-v4-f27cc2": {"unsupported": [14, 18, 20, 21]},
  "parallax-v4-adc086": {"unsupported": [2, 3], "missed": [4, 5, 8, 9, 11]},
  "psx-v4-bb0c81": {"unsupported": [2, 16, 17], "missed": [20]},
- "sfx_scifi-v4-bf2cd3": {"unsupported": [2, 15], "invented": [17]}
+ "sfx_scifi-v4-bf2cd3": {"unsupported": [2, 15], "invented": [17]},
+ "parallax-v4-d12031": {"unsupported": [5]},
+ "psx-v4-21dc7c": {"unsupported": [2, 4]},
+ "ui-v4-cb04ae": {"unsupported": [1, 6]},
+ "sfx_scifi-v4-960edd": {},
+ "vfx-v4-52f851": {"misread": [14]}
 }

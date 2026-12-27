@@ -8,6 +8,8 @@ from pathlib import Path
 from factchecker import agent, telemetry, tools
 
 HERE = Path(__file__).resolve().parent
+PROVIDERS = {"gcp.gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY"),
+             "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY")}
 
 
 def load_key(name):
@@ -26,7 +28,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("labels", nargs="*", help="keys of listings.json")
     p.add_argument("--version", default="v4", choices=sorted(agent.CONFIG))
-    p.add_argument("--model", default="openai/gpt-oss-120b")
+    p.add_argument("--model", default="gemini-3.1-flash-lite")
     p.add_argument("--listing", help="ad-hoc listing file (with --zip)")
     p.add_argument("--zip", help="ad-hoc download zip (with --listing)")
     args = p.parse_args()
@@ -36,8 +38,10 @@ def main():
     if not args.labels:
         p.error("give at least one label: " + ", ".join(listings))
 
-    import groq
-    client = groq.Groq(api_key=load_key("GROQ_API_KEY"), max_retries=0, timeout=90)
+    import openai
+    # both providers speak the OpenAI chat format; the model name picks the endpoint and the key
+    base_url, key = PROVIDERS[agent.provider(args.model)]
+    client = openai.OpenAI(base_url=base_url, api_key=load_key(key), max_retries=0, timeout=90)
     mode = telemetry.init()
     print("tracing:", mode)
     for label in args.labels:
