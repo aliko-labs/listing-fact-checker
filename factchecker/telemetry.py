@@ -9,7 +9,7 @@ from sentry_sdk.transport import Transport
 _SPANS = []
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)*\.[A-Za-z]{2,}")
 _USERDIR = re.compile(r"(?i)([a-z]:)?[\\/]+(users|home)[\\/]+[^\\/\"'\s]+")
-_SECRET = re.compile(r"\b(gsk_|sk-|AIza|sntrys_|org_)[A-Za-z0-9_\-]{10,}")
+_SECRET = re.compile(r"\b(gsk_|sk-|AIza|AQ\.|sntrys_|org_)[A-Za-z0-9_\-]{10,}")
 
 
 def scrub(text):

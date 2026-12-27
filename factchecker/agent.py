@@ -1,9 +1,10 @@
 """The agent loop, instrumented with Sentry Agent Tracing spans (manual instrumentation)."""
 import json
+import re
 import time
 import uuid
 
-import groq
+import openai
 import sentry_sdk
 
 from . import telemetry, tools
@@ -61,6 +62,26 @@ def _messages_attr(messages):
                        for m in messages])
 
 
+def provider(model):
+    return "gcp.gemini" if model.startswith("gemini") else "groq"
+
+
+def _error_body(body):
+    """Both providers return {"error": {...}}; Gemini sometimes wraps it in a list, and openai may unwrap it."""
+    if isinstance(body, list):
+        body = body[0] if body else {}
+    if not isinstance(body, dict):
+        return {}
+    return body["error"] if isinstance(body.get("error"), dict) else body
+
+
+def _retry_after(error, message):
+    """Seconds to wait: the header when there is one (Groq), else 'retry in 12.3s' in the text (Gemini)."""
+    value = error.response.headers.get("retry-after")
+    found = re.search(r"retry in ([0-9.]+)s", message)
+    return float(value or (found and found[1]) or 20) + 1
+
+
 class Run:
     def __init__(self, client, model, version, pack, label):
         self.client, self.model, self.version, self.pack = client, model, version, pack
@@ -69,7 +90,7 @@ class Run:
         self.label = label
         self.stats = dict(run_id=self.run_id, label=label, version=version, model=model, model_calls=0,
                           tool_calls=0, tool_errors=0, model_errors=0, input_tokens=0, output_tokens=0,
-                          reasoning_tokens=0, rate_limit_wait_s=0.0, errors=[], status="incomplete")
+                          cached_tokens=0, reasoning_tokens=0, rate_limit_wait_s=0.0, errors=[], status="incomplete")
         self.report = None
 
     def _wait(self, seconds, why):
@@ -84,7 +105,7 @@ class Run:
             error = None
             with telemetry.span(
                     "chat " + self.model, "gen_ai.chat", gen_ai__operation__name="chat",
-                    gen_ai__provider__name="groq", gen_ai__request__model=self.model,
+                    gen_ai__provider__name=provider(self.model), gen_ai__request__model=self.model,
                     gen_ai__agent__name=AGENT, gen_ai__request__max_tokens=cfg["max_out"],
                     gen_ai__request__temperature=0.0, gen_ai__request__reasoning__level=cfg["effort"],
                     gen_ai__input__messages=_messages_attr(messages),
@@ -94,15 +115,15 @@ class Run:
                     r = self.client.chat.completions.create(
                         model=self.model, messages=messages, tools=schemas, tool_choice=tool_choice,
                         temperature=0.0, max_completion_tokens=cfg["max_out"], reasoning_effort=cfg["effort"])
-                except groq.APIStatusError as e:
-                    body = e.body.get("error", {}) if isinstance(e.body, dict) else {}
+                except openai.APIStatusError as e:
+                    body = _error_body(e.body)
                     code = body.get("code") or str(e.status_code)
-                    error = (e, e.status_code, code, body.get("message", "")[:300])
+                    error = (e, e.status_code, code, str(body.get("message") or e)[:600])
                     span.status = "error"
                     span.set_attribute("error.type", str(code))
                     span.set_attribute("http.response.status_code", e.status_code)
                     span.set_attribute("app.error.message", telemetry.scrub(error[3]))
-                except groq.APIConnectionError as e:
+                except openai.APIConnectionError as e:
                     error = (e, 0, "connection_error", str(e)[:300])
                     span.status = "error"
                     span.set_attribute("error.type", "connection_error")
@@ -114,6 +135,7 @@ class Run:
                     cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", 0) or 0
                     self.stats["input_tokens"] += u.prompt_tokens
                     self.stats["output_tokens"] += u.completion_tokens
+                    self.stats["cached_tokens"] += cached
                     self.stats["reasoning_tokens"] += reasoning
                     out = choice.message.model_dump(exclude_none=True)
                     for key, value in {
@@ -132,12 +154,12 @@ class Run:
             self.stats["model_errors"] += 1
             self.stats["errors"].append({"step": step, "status": status, "code": code, "message": telemetry.scrub(message)})
             if status == 429 and attempt < 5:
-                wait = float(e.response.headers.get("retry-after", 20)) + 1
-                if wait > 120:
+                wait = _retry_after(e, message)
+                if wait > 120 or "PerDay" in str(e.body):
                     raise RuntimeError("daily limit reached: " + message)
                 self._wait(wait, "429")
-            elif status == 0 and cfg["retry_bad_call"] and attempt < 2:
-                self._wait(3.0, "connection_error")
+            elif status in (0, 500, 503) and cfg["retry_bad_call"] and attempt < 2:
+                self._wait(3.0, str(code))
             elif code == "tool_use_failed" and cfg["retry_bad_call"] and attempt < 2:
                 continue
             else:
@@ -190,7 +212,7 @@ class Run:
             msg = self.chat(messages, schemas, step, choice)
             entry = {"role": "assistant", "content": msg.content or ""}
             if msg.tool_calls:
-                entry["tool_calls"] = [c.model_dump() for c in msg.tool_calls]
+                entry["tool_calls"] = [c.model_dump(exclude_none=True) for c in msg.tool_calls]
             messages.append(entry)
             if not msg.tool_calls:
                 messages.append({"role": "user", "content": "Call submit_report with your findings."})
